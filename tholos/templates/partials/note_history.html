@@ -1,0 +1,20 @@
+<div id="note-history"{% if oob %} hx-swap-oob="true"{% endif %}>
+{% if not versions %}<p class="muted">No earlier versions.</p>{% endif %}
+{% for version in versions %}
+<p class="small muted">
+  version {{ version.version }} · {{ version.actor }} · <span class="num">{{ version.at|localtime }}</span>
+</p>
+{% if version.after is not none %}
+<details>
+  <summary>Saved body</summary>
+  <pre>{{ version.after.body }}</pre>
+</details>
+<form hx-post="/notes/{{ note.title|urlquote }}/restore" hx-target="#note-editor-wrap" method="post" class="inline-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <input type="hidden" name="history_id" value="{{ version.id }}">
+  <input type="hidden" name="expected_version" value="{{ note.version }}">
+  <button class="btn secondary small" type="submit">Restore</button>
+</form>
+{% endif %}
+{% endfor %}
+</div>

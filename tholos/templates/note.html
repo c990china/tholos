@@ -7,16 +7,5 @@
   {% include "partials/note_editor.html" %}
 </div>
 <h2>Recent versions</h2>
-{% if not versions %}<p class="muted">No earlier versions.</p>{% endif %}
-{% for version in versions %}
-<p class="small muted">
-  version {{ version.version }} · {{ version.actor }} · <span class="num">{{ version.at|localtime }}</span>
-</p>
-{% if version.after is not none %}
-<details>
-  <summary>Saved body</summary>
-  <pre>{{ version.after.body }}</pre>
-</details>
-{% endif %}
-{% endfor %}
+{% include "partials/note_history.html" %}
 {% endblock %}

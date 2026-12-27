@@ -951,6 +951,85 @@ def test_note_conflict_preserves_draft_without_swapping_preview(client, side):
     assert w.get_note(side, "Focus")["body"] == "Concurrent change"
 
 
+def test_note_restore_writes_snapshot_as_new_version(client, side):
+    w.write_note(side, "History", "First saved body", "first-author")
+    w.write_note(side, "History", "Second saved body", "second-author")
+    note = w.get_note(side, "History")
+    snapshot = next(
+        entry for entry in w.recent_changes(side, "note", note["id"]) if entry["version"] == 1
+    )
+    page = client.get("/notes/History")
+    assert page.status_code == 200
+    history = page.text.split("<h2>Recent versions</h2>", 1)[1]
+    assert history.count('hx-post="/notes/History/restore"') == 2
+    assert f'name="history_id" value="{snapshot["id"]}"' in history
+    response = post(
+        client,
+        "/notes/History/restore",
+        {"history_id": str(snapshot["id"]), "expected_version": str(note["version"])},
+    )
+    assert response.status_code == 200
+    assert "Note restored." in response.headers["hx-trigger"]
+    restored = w.get_note(side, "History")
+    assert restored["version"] == 3
+    assert restored["body"] == "First saved body"
+    assert restored["updated_by"] == "you"
+    assert "version 3 · you ·" in response.text
+    assert 'hx-swap-oob="true"' in response.text
+    history = w.recent_changes(side, "note", restored["id"])
+    assert history[0]["version"] == 3 and history[0]["actor"] == "you"
+    assert history[1]["after"]["body"] == "Second saved body"
+
+
+def test_note_restore_conflict_leaves_newer_note_unchanged(client, side):
+    w.write_note(side, "History", "First saved body", "first-author")
+    w.write_note(side, "History", "Second saved body", "second-author")
+    note = w.get_note(side, "History")
+    snapshot = next(
+        entry for entry in w.recent_changes(side, "note", note["id"]) if entry["version"] == 1
+    )
+    w.write_note(side, "History", "Concurrent change", "agent", expected_version=note["version"])
+    response = post(
+        client,
+        "/notes/History/restore",
+        {"history_id": str(snapshot["id"]), "expected_version": str(note["version"])},
+    )
+    assert response.status_code == 200
+    assert "changed while you were editing" in response.text
+    assert w.get_note(side, "History")["body"] == "Concurrent change"
+    assert w.get_note(side, "History")["version"] == 3
+
+
+def test_note_restore_offers_control_only_for_entries_with_snapshot(client, side, monkeypatch):
+    note = w.write_note(side, "History", "Current body", "you")
+    versions = [
+        {"id": 2, "version": 2, "actor": "deleter", "at": note["updated_at"], "after": None},
+        {
+            "id": 1,
+            "version": 1,
+            "actor": "first-author",
+            "at": note["updated_at"],
+            "after": {"body": "Old body"},
+        },
+    ]
+    monkeypatch.setattr(w, "recent_changes", lambda *args, **kwargs: versions)
+    response = client.get("/notes/History")
+    assert response.status_code == 200
+    history = response.text.split("<h2>Recent versions</h2>", 1)[1]
+    assert history.count('hx-post="/notes/History/restore"') == 1
+    assert 'name="history_id" value="1"' in history
+    assert 'name="expected_version" value="1"' in history
+
+
+def test_note_restore_unknown_history_entry_returns_404(client, side):
+    w.write_note(side, "History", "Current body", "you")
+    response = post(
+        client, "/notes/History/restore", {"history_id": "999", "expected_version": "1"}
+    )
+    assert response.status_code == 404
+    assert w.get_note(side, "History")["version"] == 1
+
+
 def test_forms_reject_oversized_input(client, side):
     seed(side)
     response = post(client, "/tasks", {"title": "t" * 201, "details": "d"})

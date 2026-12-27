@@ -1,2 +1,3 @@
 {% include "partials/note_editor.html" %}
 {% include "partials/note_preview.html" %}
+{% if history_oob %}{% set oob = true %}{% include "partials/note_history.html" %}{% endif %}

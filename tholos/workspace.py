@@ -616,6 +616,27 @@ def delete_note(db: DB, title: str, actor: str) -> None:
             db.execute("DELETE FROM notes WHERE id=?", (before["id"],))
 
 
+def restore_note(
+    db: DB,
+    title: str,
+    history_id: int,
+    actor: str,
+    expected_version: int | None = None,
+) -> dict:
+    note = get_note(db, title)
+    if note is None:
+        raise LookupError("Note not found")
+    entry = _one(
+        db,
+        "SELECT * FROM history WHERE id=? AND kind='note' AND ref_id=?",
+        (history_id, note["id"]),
+        ("before", "after"),
+    )
+    if entry is None or entry["after"] is None:
+        raise LookupError("Note version not found")
+    return write_note(db, title, entry["after"]["body"], actor, "replace", expected_version)
+
+
 def list_memories(db: DB, agent_id: int) -> list[dict]:
     return _many(db, "SELECT * FROM memories WHERE agent_id=? ORDER BY id DESC", (agent_id,))
 

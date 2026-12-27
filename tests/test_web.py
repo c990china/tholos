@@ -889,7 +889,7 @@ def test_note_save_refreshes_preview_and_editor_version(client, side, monkeypatc
     ).elements
     assert ("div", {"id": "note-preview"}) in TemplateHTML(page.text).elements
     assert "<strong>New body</strong>" in response.text
-    assert "Small models." not in response.text
+    assert "Small models." not in response.text.split('id="note-history"', 1)[0]
     assert "version 2 · you ·" in response.text
     assert "22 Dec 13:14" in response.text
     assert w.get_note(side, "Focus")["updated_at"] == "2026-12-22T13:14:00Z"
@@ -979,6 +979,52 @@ def test_note_restore_writes_snapshot_as_new_version(client, side):
     history = w.recent_changes(side, "note", restored["id"])
     assert history[0]["version"] == 3 and history[0]["actor"] == "you"
     assert history[1]["after"]["body"] == "Second saved body"
+
+
+def test_note_save_and_conflict_refresh_history_for_restore(client, side):
+    w.write_note(side, "History", "First saved body", "first-author")
+    w.write_note(side, "History", "Second saved body", "second-author")
+    note = w.get_note(side, "History")
+    snapshot = next(
+        entry for entry in w.recent_changes(side, "note", note["id"]) if entry["version"] == 1
+    )
+    saved = post(client, "/notes/History", {"text": "Third body", "expected_version": "2"})
+    assert saved.status_code == 200
+    assert ('div', {"id": "note-history", "hx-swap-oob": "true"}) in TemplateHTML(
+        saved.text
+    ).elements
+    assert "version 3 · you ·" in saved.text
+    version = next(
+        attrs["value"] for tag, attrs in TemplateHTML(saved.text).elements
+        if tag == "input" and attrs.get("name") == "expected_version"
+    )
+    assert version == "3"
+    restored = post(
+        client,
+        "/notes/History/restore",
+        {"history_id": str(snapshot["id"]), "expected_version": version},
+    )
+    assert "Note restored." in restored.headers["hx-trigger"]
+    assert w.get_note(side, "History")["version"] == 4
+
+    conflict = post(client, "/notes/History", {"text": "Stale draft", "expected_version": "2"})
+    assert "changed while you were editing" in conflict.text
+    assert ('div', {"id": "note-history", "hx-swap-oob": "true"}) in TemplateHTML(
+        conflict.text
+    ).elements
+    assert "version 4 · you ·" in conflict.text
+    version = next(
+        attrs["value"] for tag, attrs in TemplateHTML(conflict.text).elements
+        if tag == "input" and attrs.get("name") == "expected_version"
+    )
+    assert version == "4"
+    restored = post(
+        client,
+        "/notes/History/restore",
+        {"history_id": str(snapshot["id"]), "expected_version": version},
+    )
+    assert "Note restored." in restored.headers["hx-trigger"]
+    assert w.get_note(side, "History")["version"] == 5
 
 
 def test_note_restore_conflict_leaves_newer_note_unchanged(client, side):

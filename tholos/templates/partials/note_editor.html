@@ -17,3 +17,4 @@
   </div>
   <button class="btn primary" type="submit">Save</button>
 </form>
+{% if conflict %}{% set oob = true %}{% include "partials/note_history.html" %}{% endif %}

@@ -1036,7 +1036,10 @@ async def note_save(request: Request) -> Response:
         ctx = _note_ctx(db, title)
         ctx["note"] = ctx["note"] | {"body": text}
         return render(request, "partials/note_editor.html", error=str(exc), **ctx)
-    return toast(_note_render(request, "partials/note_saved.html", swap_oob=True), "Note saved.")
+    return toast(
+        _note_render(request, "partials/note_saved.html", swap_oob=True, history_oob=True),
+        "Note saved.",
+    )
 
 
 async def note_restore(request: Request) -> Response:
